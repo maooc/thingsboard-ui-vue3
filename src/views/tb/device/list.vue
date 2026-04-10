@@ -8,7 +8,7 @@
       </template>
       <template #tableTitle>
         <div class="space-x-2">
-          <a-button type="primary" @click="handleForm({})" v-show="hasPermission(Authority.TENANT_ADMIN)">
+          <a-button type="primary" @click="handleForm({})" v-show="canAddDevice">
             <Icon icon="i-fluent:add-12-filled" /> {{ t('tb.device.action.add') }}
           </a-button>
           <a-input
@@ -26,7 +26,7 @@
       </template>
       <template #toolbar>
         <div class="flex items-center gap-2">
-          <a-button v-show="hasPermission(Authority.TENANT_ADMIN)" @click="handleUpload()">
+          <a-button v-show="canImportDevice" @click="handleUpload()">
             <Icon icon="ant-design:upload-outlined" />
             导入
           </a-button>
@@ -79,8 +79,6 @@
   import { BasicTable, BasicColumn, useTable } from '/@/components/Table';
   import { useMessage } from '/@/hooks/web/useMessage';
   import { useUserStore } from '/@/store/modules/user';
-  import { Authority } from '/@/enums/authorityEnum';
-  import { usePermission } from '/@/hooks/web/usePermission';
   import { deleteDevice } from '/@/api/tb/device';
   import { getDeviceProfileInfoList } from '/@/api/tb/deviceProfile';
   import { getTenantDeviceInfoList, getCustomerDeviceInfoList } from '/@/api/tb/device';
@@ -90,12 +88,19 @@
   import AssignCustomer from './assignCustomer.vue';
   import Credentials from './credentials.vue';
   import UploadModel from './uploadModel.vue';
+  import { useDevicePermission, createDeviceActionColumn } from './useDevicePermission';
 
   const userStore = useUserStore();
 
   const { t } = useI18n('tb');
-  const { hasPermission } = usePermission();
   const { createConfirm, showMessage } = useMessage();
+  const {
+    canAddDevice,
+    canImportDevice,
+    canViewCustomerColumn,
+    canViewPublicColumn,
+    isCustomerUser,
+  } = useDevicePermission();
 
   const getTitle = {
     value: router.currentRoute.value.meta.title || t('tb.device.title'),
@@ -139,7 +144,7 @@
       key: 'customerTitle',
       align: 'left',
       ellipsis: false,
-      ifShow: hasPermission(Authority.TENANT_ADMIN),
+      ifShow: canViewCustomerColumn.value,
     },
     {
       title: t('tb.device.table.status'),
@@ -161,7 +166,7 @@
       width: 80,
       align: 'center',
       slot: 'customerIsPublic',
-      ifShow: hasPermission(Authority.TENANT_ADMIN),
+      ifShow: canViewPublicColumn.value,
     },
     {
       title: t('tb.device.table.gateway'),
@@ -182,41 +187,13 @@
     },
   ];
 
-  const actionColumn: BasicColumn = {
-    width: 160,
-    actions: (record: Recordable) => [
-      {
-        icon: 'ant-design:share-alt-outlined',
-        title: t('tb.device.action.setPublic'),
-        ifShow: hasPermission(Authority.TENANT_ADMIN) && !!!record.customerTitle,
-        onClick: handleAssignToPublic.bind(this, { ...record }),
-      },
-      {
-        icon: 'ant-design:contacts-outlined',
-        title: t('tb.device.action.assignCustomer'),
-        ifShow: hasPermission(Authority.TENANT_ADMIN) && !!!record.customerTitle,
-        onClick: handleAssignCustomer.bind(this, { ...record }),
-      },
-      {
-        icon: 'ant-design:rollback-outlined',
-        title: t('tb.device.action.unassignCustomer'),
-        ifShow: hasPermission(Authority.TENANT_ADMIN) && !!record.customerTitle,
-        onClick: handleUnAssignFromCustomer.bind(this, { ...record }),
-      },
-      {
-        icon: 'ant-design:safety-outlined',
-        title: t('tb.device.action.manageCredentials'),
-        onClick: handleCredentials.bind(this, { ...record }),
-      },
-      {
-        icon: 'ant-design:delete-outlined',
-        color: 'error',
-        title: t('tb.device.action.delete'),
-        ifShow: hasPermission(Authority.TENANT_ADMIN),
-        onClick: handleDelete.bind(this, { ...record }),
-      },
-    ],
-  };
+  const actionColumn: BasicColumn = createDeviceActionColumn(t, {
+    handleAssignToPublic: handleAssignToPublic,
+    handleAssignCustomer: handleAssignCustomer,
+    handleUnAssignFromCustomer: handleUnAssignFromCustomer,
+    handleCredentials: handleCredentials,
+    handleDelete: handleDelete,
+  });
 
   const [registerUploadModal, { openModal: openUploadModal }] = useModal();
   const [registerCredentialsModal, { openModal: openCredentialsModal }] = useModal();
@@ -262,7 +239,7 @@
         ellipsis: false,
         filters: deviceProfileList.value.map((item) => ({ text: item.name, value: item.id.id })),
       });
-      return hasPermission(Authority.CUSTOMER_USER)
+      return isCustomerUser.value
         ? getCustomerDeviceInfoList(param, userStore.getUserInfo?.customerId.id || '')
         : getTenantDeviceInfoList(param);
     });
