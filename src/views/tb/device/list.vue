@@ -8,7 +8,7 @@
       </template>
       <template #tableTitle>
         <div class="space-x-2">
-          <a-button type="primary" @click="handleForm({})" v-show="hasPermission(Authority.TENANT_ADMIN)">
+          <a-button type="primary" @click="handleForm({})" v-show="canAddDevice">
             <Icon icon="i-fluent:add-12-filled" /> {{ t('tb.device.action.add') }}
           </a-button>
           <a-input
@@ -26,7 +26,7 @@
       </template>
       <template #toolbar>
         <div class="flex items-center gap-2">
-          <a-button v-show="hasPermission(Authority.TENANT_ADMIN)" @click="handleUpload()">
+          <a-button v-show="canImportDevice" @click="handleUpload()">
             <Icon icon="ant-design:upload-outlined" />
             导入
           </a-button>
@@ -80,7 +80,7 @@
   import { useMessage } from '/@/hooks/web/useMessage';
   import { useUserStore } from '/@/store/modules/user';
   import { Authority } from '/@/enums/authorityEnum';
-  import { usePermission } from '/@/hooks/web/usePermission';
+  import { useDevicePermission } from './useDevicePermission';
   import { deleteDevice } from '/@/api/tb/device';
   import { getDeviceProfileInfoList } from '/@/api/tb/deviceProfile';
   import { getTenantDeviceInfoList, getCustomerDeviceInfoList } from '/@/api/tb/device';
@@ -94,7 +94,19 @@
   const userStore = useUserStore();
 
   const { t } = useI18n('tb');
-  const { hasPermission } = usePermission();
+  const {
+    canAddDevice,
+    canDeleteDevice,
+    canImportDevice,
+    canManageCredentials,
+    canViewCustomerColumn,
+    canViewPublicColumn,
+    canAssignToCustomer,
+    canUnassignFromCustomer,
+    canSetPublic,
+    isCustomerUser,
+    hasPermission,
+  } = useDevicePermission();
   const { createConfirm, showMessage } = useMessage();
 
   const getTitle = {
@@ -139,7 +151,7 @@
       key: 'customerTitle',
       align: 'left',
       ellipsis: false,
-      ifShow: hasPermission(Authority.TENANT_ADMIN),
+      ifShow: () => canViewCustomerColumn.value,
     },
     {
       title: t('tb.device.table.status'),
@@ -161,7 +173,7 @@
       width: 80,
       align: 'center',
       slot: 'customerIsPublic',
-      ifShow: hasPermission(Authority.TENANT_ADMIN),
+      ifShow: () => canViewPublicColumn.value,
     },
     {
       title: t('tb.device.table.gateway'),
@@ -188,19 +200,19 @@
       {
         icon: 'ant-design:share-alt-outlined',
         title: t('tb.device.action.setPublic'),
-        ifShow: hasPermission(Authority.TENANT_ADMIN) && !!!record.customerTitle,
+        ifShow: canSetPublic(record.customerTitle),
         onClick: handleAssignToPublic.bind(this, { ...record }),
       },
       {
         icon: 'ant-design:contacts-outlined',
         title: t('tb.device.action.assignCustomer'),
-        ifShow: hasPermission(Authority.TENANT_ADMIN) && !!!record.customerTitle,
+        ifShow: canAssignToCustomer(record.customerTitle),
         onClick: handleAssignCustomer.bind(this, { ...record }),
       },
       {
         icon: 'ant-design:rollback-outlined',
         title: t('tb.device.action.unassignCustomer'),
-        ifShow: hasPermission(Authority.TENANT_ADMIN) && !!record.customerTitle,
+        ifShow: canUnassignFromCustomer(record.customerTitle),
         onClick: handleUnAssignFromCustomer.bind(this, { ...record }),
       },
       {
@@ -212,7 +224,7 @@
         icon: 'ant-design:delete-outlined',
         color: 'error',
         title: t('tb.device.action.delete'),
-        ifShow: hasPermission(Authority.TENANT_ADMIN),
+        ifShow: () => canDeleteDevice.value,
         onClick: handleDelete.bind(this, { ...record }),
       },
     ],
@@ -262,7 +274,7 @@
         ellipsis: false,
         filters: deviceProfileList.value.map((item) => ({ text: item.name, value: item.id.id })),
       });
-      return hasPermission(Authority.CUSTOMER_USER)
+      return isCustomerUser.value
         ? getCustomerDeviceInfoList(param, userStore.getUserInfo?.customerId.id || '')
         : getTenantDeviceInfoList(param);
     });
